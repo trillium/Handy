@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Tauri bundle identifier — used to locate the (non-portable) app data dir
 /// without an `AppHandle`, so the CLI client and the app agree on the path.
@@ -597,6 +597,18 @@ fn dispatch(app: &AppHandle, command: ControlCommand) -> Result<Reply, String> {
                 restored.selected_microphone = previous;
                 write_settings(app, restored);
                 return Err(format!("failed to apply device: {e}"));
+            }
+
+            // The settings window only re-reads settings when told to, so without
+            // this it keeps showing the previous microphone.
+            if let Err(e) = app.emit(
+                "settings-changed",
+                serde_json::json!({
+                    "setting": "selected_microphone",
+                    "value": get_settings(app).selected_microphone,
+                }),
+            ) {
+                warn!("failed to notify the window of the microphone change: {e}");
             }
 
             Ok(Reply::message(format!("microphone set to \"{name}\"")))
